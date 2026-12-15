@@ -92,11 +92,11 @@ async function assist(){
  db.messages.push('You · '+t,'MetalMind · '+reply);commit('Assistant question')
 }
 function filterV(t){
- $('directory').innerHTML=db.vendors.map((v,i)=>Object.values(v).join(' ').toLowerCase().includes(t.toLowerCase())?'<article><h3>'+h(v.name)+'</h3>'+h(v.email)+'<p>'+h(v.trade)+'</p><p>'+h(v.country?countryName(v.country)+' · '+v.area:'Location needed')+'</p>'+link('Edit','vendor('+i+')')+'</article>':'').join('')||'<article>Add a supplier or try a different search.</article>'
+ $('directory').innerHTML=db.vendors.map((v,i)=>Object.values(v).join(' ').toLowerCase().includes(t.toLowerCase())?'<article><h3>'+h(v.name)+'</h3>'+h(v.email)+'<p>'+h(v.trade)+'</p>'+contacts(v)+'<p>'+h(v.country?countryName(v.country)+' · '+v.area:'Location needed')+'</p>'+link('Edit','vendor('+i+')')+'</article>':'').join('')||'<article>Add a supplier or try a different search.</article>'
 }
-function vendor(i=-1,back=false){
- const v=db.vendors[i]||{}
- form('Supplier details',field('name','Business name','text',v.name)+field('email','Quote inbox','email',v.email)+field('trade','Products supplied','text',v.trade||'')+countryBox('country','Supplier country',v.country||(back?searchState.target:'AU'))+field('area','Cities, suburbs or postcodes served (comma separated)','text',v.area||(back?searchState.area:''),'')+'<small>Existing requests retain original contact details.</small><p></p>','Save supplier',x=>{
+function vendor(i=-1,back=false,entry=null){
+ const v=entry||db.vendors[i]||{}
+ form('Supplier details',field('name','Business name','text',v.name)+field('email','Quote inbox','email',v.email)+field('phone','Business phone','tel',v.phone,'')+field('website','Website','url',v.website,'')+field('trade','Products supplied','text',v.trade||'')+countryBox('country','Supplier country',v.country||(back?searchState.target:'AU'))+field('area','Cities, suburbs or postcodes served (comma separated)','text',v.area||(back?searchState.area:''),'')+(entry?'<label><input required type=checkbox> I checked this supplier and quote inbox.</label>':'')+'<small>Existing requests retain original contact details.</small><p></p>','Save supplier',x=>{
  if(db.vendors.some((a,k)=>k!==i&&a.email.toLowerCase()===x.email.toLowerCase()))return alert('Email already saved.')
  if(i<0)db.vendors.push(x);else db.vendors[i]=x
  commit('Saved supplier '+x.name);if(back)results()

@@ -8,3 +8,8 @@ Run node test.cjs. See check.yml for Chrome workspace and demo tests. For produc
 
 ## Supplier discovery
 The Desk asks for sourcing scope before creating a request. Project country defaults to Australia. Local uses an exact case-insensitive match against comma-separated service areas. National matches the entire project country. International requires a different supplier country. Location is independent of manufacturing origin. Rank by product term overlap, never by inferred compliance or price. Unclassified contacts must be updated before selection. Google Maps and web searches open separately. Add verified contact details before preparing an RFQ.
+
+## In-app supplier results
+Five initial profiles in api/discover/catalog.json link to public supplier sources. The browser copy is checked in CI. Opening results checks matching contact pages against their published phone and inbox with a 15-minute per-instance cache. The public API accepts only fixed numeric listing IDs. No buyer details are sent for these checks. A match is not a guarantee of current stock, identity or compliance. Always check the recipient.
+
+Optional wider search uses Places API (New) Text Search. Enable that API and billing in your Google Cloud project, restrict a server key to the required API, set quotas, then set MM_PLACES_KEY on Azure Static Web Apps. Use MM_USER_ID for the authorised GitHub buyer. No key belongs in GitHub code. Only an explicit search transmits product and geography to Google. Results are transient and local filtering requires the entered locality in the returned address. Enter independently confirmed contacts from the business website. No messages are dispatched by discovery.
