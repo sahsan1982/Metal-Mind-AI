@@ -33,18 +33,8 @@ function schedule(rows,source){
  const ids=f.getAll('use')
  if(!ids.length)return alert('Select at least one material.')
  draft=[$('ask').value,...ids.map(i=>x['q'+i]+' '+x['u'+i]+' '+x['n'+i]+' '+x['s'+i])].join('\n').trim()
- $('modal').close();$('ask').value=draft;notice('Schedule reviewed. Choose Prepare RFQ to select recipients.')
+ $('modal').close();$('ask').value=draft;notice('Schedule reviewed. Choose Find suppliers to select a sourcing location.')
  })
-}
-function matches(query){
- const terms=[...new Set(query.toLowerCase().match(/[a-z]{3,}/g)||[])].filter(t=>!['and','for','the','from','need','with','please'].includes(t))
- return db.vendors.map((v,i)=>({v,i,hit:terms.filter(t=>(v.trade+' '+v.name).toLowerCase().includes(t.replace(/s$/,'')))})).sort((a,b)=>b.hit.length-a.hit.length)
-}
-function discovery(){
- const t=$('ask').value.trim()
- if(!t)return notice('Enter a material or location to match against saved suppliers.')
- const rows=matches(t).filter(m=>m.hit.length)
- $('chat').innerHTML='<p>'+ (rows.length?'Directory matches · check availability and compliance':'No directory matches. Add suppliers under Suppliers.')+'</p>'+rows.map(m=>'<p>'+h(m.v.name)+' · '+h(m.v.trade)+'<br>Matched '+h(m.hit.join(', '))+'</p>').join('')
 }
 async function backup(){
  const url='/api/workspace'

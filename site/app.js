@@ -55,9 +55,9 @@ function desk(){
  <h1>Your AI procurement manager</h1>
  <div id=chat>${db.messages.slice(-4).map(m=>'<p>'+h(m)+'</p>').join('')}</div>
  <div class=box><textarea id=ask aria-label="Request" placeholder="I need 240 m² of porcelain tiles in Blacktown by Friday…">${h(draft)}</textarea>
- <div class=row><div>${link('◉ Voice','voice()')} ${link('Match suppliers','discovery()')} ${link('Import list','$(\'file\').click()')}</div>
+ <div class=row><div>${link('◉ Voice','voice()')} ${link('Import list','$(\'file\').click()')}</div>
  <input hidden type=file id=file accept=".txt,.csv" onchange="loadList(this)">
- <div>${link(busy?'Thinking…':'Ask assistant','assist()')} ${link('Prepare RFQ →','prepare()',true)}</div></div></div>
+ <div>${link(busy?'Thinking…':'Ask assistant','assist()')} ${link('Find suppliers →','discovery()',true)}</div></div></div>
  <p>Search · Source · Negotiate · Approve · Purchase<br>Import CSV with Material, Quantity and Unit columns or enter a request above.</p>
  ${['Show orders','Show suppliers','Compare quotes'].map(t=>'<button class=chip onclick="command(this.textContent)">'+t+'</button>').join('')}</section>`
 }
@@ -75,8 +75,8 @@ async function assist(){
  if(/^show (orders|suppliers)|^compare quotes/i.test(t)){ $('ask').value='';return go(/order/i.test(t)?4:/suppl/i.test(t)?2:3)}
  draft=t
  let reply
- if(/^(find|match|search) suppliers/i.test(t))return discovery()
- if(/^(prepare|create|draft) (an? )?(rfq|request for quot)/i.test(t))return prepare()
+ if(/\b(find|match|search|source|contact|request|send|get)\b.*\b(suppliers?|quotes?|quotations?|rfqs?)\b/i.test(t))return discovery()
+ if(/^(prepare|create|draft) (an? )?(rfq|request for quot)/i.test(t))return discovery()
  if(/^(what|which|show|list).*?(follow.up|overdue)/i.test(t)){
  reply=db.jobs.filter(j=>!j.po).flatMap(j=>j.rows.filter(due).map(r=>j.id+' · '+r.name)).join('\n')||'No overdue supplier replies recorded.'
  draft=''
@@ -92,22 +92,21 @@ async function assist(){
  db.messages.push('You · '+t,'MetalMind · '+reply);commit('Assistant question')
 }
 function filterV(t){
- $('directory').innerHTML=db.vendors.map((v,i)=>Object.values(v).join(' ').toLowerCase().includes(t.toLowerCase())?'<article><h3>'+h(v.name)+'</h3>'+h(v.email)+'<p>'+h(v.trade)+'</p>'+link('Edit','vendor('+i+')')+'</article>':'').join('')||'<article>Add a supplier or try a different search.</article>'
+ $('directory').innerHTML=db.vendors.map((v,i)=>Object.values(v).join(' ').toLowerCase().includes(t.toLowerCase())?'<article><h3>'+h(v.name)+'</h3>'+h(v.email)+'<p>'+h(v.trade)+'</p><p>'+h(v.country?countryName(v.country)+' · '+v.area:'Location needed')+'</p>'+link('Edit','vendor('+i+')')+'</article>':'').join('')||'<article>Add a supplier or try a different search.</article>'
 }
 function vendor(i=-1,back=false){
  const v=db.vendors[i]||{}
- form('Supplier details',field('name','Business name','text',v.name)+field('email','Quote inbox','email',v.email)+field('trade','Products and service area','text',v.trade,'')+'<small>Existing requests retain original contact details.</small><p></p>','Save supplier',x=>{
+ form('Supplier details',field('name','Business name','text',v.name)+field('email','Quote inbox','email',v.email)+field('trade','Products supplied','text',v.trade||'')+countryBox('country','Supplier country',v.country||(back?searchState.target:'AU'))+field('area','Cities, suburbs or postcodes served (comma separated)','text',v.area||(back?searchState.area:''),'')+'<small>Existing requests retain original contact details.</small><p></p>','Save supplier',x=>{
  if(db.vendors.some((a,k)=>k!==i&&a.email.toLowerCase()===x.email.toLowerCase()))return alert('Email already saved.')
  if(i<0)db.vendors.push(x);else db.vendors[i]=x
- commit('Saved supplier '+x.name);if(back)prepare()
+ commit('Saved supplier '+x.name);if(back)results()
  })
 }
-function prepare(){
- draft=$('ask').value.trim()
- if(!draft)return notice('Enter the quantities and materials first.')
- if(!db.vendors.length)return vendor(-1,true)
- form('Review request','<label>Materials and specifications<textarea name=text required>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Choose recipients</b>'+matches(draft).map(({v,i,hit})=>'<label><input type=checkbox name=to value="'+i+'"> '+h(v.name+' · '+v.email+(hit.length?' · matched '+hit.join(', '):''))+'</label>').join(''),'Create request',(x,f)=>{
- const rows=f.getAll('to').map(i=>({...db.vendors[i],history:[]}))
+function prepare(selected){
+ if(!selected.length)return
+ const criteria={...searchState}
+ form('3 of 3 · Review request','<label>Materials and specifications<textarea name=text required>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Selected recipients</b><p>'+h(locationText(criteria))+'</p>'+selected.map(v=>'<p>'+h(v.name+' · '+v.email)+'</p>').join('')+'<button type=button onclick="results()">Change suppliers</button><p></p>','Create request',(x,f)=>{
+ const rows=selected.map(v=>({...v,history:[]}));x.sourcing=criteria
  if(!rows.length)return alert('Choose at least one supplier.')
  delete x.to;const id='RFQ-'+(1001+db.jobs.length)
  db.jobs.unshift({...x,id,rows});draft='';project=x.project;page=1;commit(id+' created for '+project)
@@ -116,7 +115,7 @@ function prepare(){
 function card(j){
  if(!/^RFQ-[0-9]+$/.test(j.id))return ''
  const id="'"+j.id+"'",best=rank(j)[0]
- let body='<article><div class=row><small>'+j.id+' · '+h(j.project)+'</small><span class=pill>'+h(j.po?.status||'Quotes due '+j.deadline)+'</span></div><pre>'+h(j.text)+'</pre><p>'+h(j.site)+'</p>'
+ let body='<article><div class=row><small>'+j.id+' · '+h(j.project)+'</small><span class=pill>'+h(j.po?.status||'Quotes due '+j.deadline)+'</span></div><small>'+h(j.sourcing?locationText(j.sourcing):'')+'</small><pre>'+h(j.text)+'</pre><p>'+h(j.site)+'</p>'
  if(j.po){
  const p=j.po
  return body+'<h3>'+h(p.name)+' · '+aud(total(p.offer))+'</h3>'+link('View PO','purchase('+id+')')+link('Update delivery','track('+id+')')+'<p>'+h(p.notes)+'</p></article>'
