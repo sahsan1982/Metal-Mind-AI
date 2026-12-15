@@ -1,0 +1,43 @@
+name: Check procurement demo
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node test.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - name: Exercise purchase approval in Chrome
+        run: |
+          node <<'JS'
+          const { chromium } = require('playwright')
+          const assert = require('node:assert/strict')
+          ;(async () => {
+            const browser = await chromium.launch({channel:'chrome'})
+            try {
+              for (const width of [375,1280]) {
+                const p = await browser.newPage({viewport:{width,height:850}})
+                p.setDefaultTimeout(5000)
+                await p.goto(require('url').pathToFileURL('site/index.html').href)
+                await p.fill('#ask','25 tonnes of sand to Penrith')
+                await p.click('text=Prepare RFQ')
+                await p.locator('input[type=checkbox]').first().check()
+                await p.click('text=Simulate RFQ')
+                await p.click('text=Generate sample replies')
+                await p.click('text=Review order')
+                await p.click('text=Cancel')
+                assert.equal(await p.evaluate(()=>JSON.parse(localStorage.mmDemo3)[0].po),undefined)
+                await p.click('text=Review order')
+                await p.click('text=Approve demo order')
+                await p.reload()
+                await p.waitForSelector('text=PO-1001')
+                assert.ok(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))
+              }
+            } finally { await browser.close() }
+          })()
+          JS
