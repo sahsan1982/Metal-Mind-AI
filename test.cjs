@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),vm=require('node:vm')
-const src=require('fs').readFileSync('site/index.html','utf8').split('<script>')[1].split('</script>')[0]
+const src=require('fs').readFileSync('site/demo.html','utf8').split('<script>')[1].split('</script>')[0]
 const elements={},ctx={localStorage:{},setInterval(){},document:{getElementById(id){return elements[id]??={value:'',close(){},showModal(){},checkValidity(){return true},append(){}}},createElement(){return {}},querySelectorAll(){return [{value:'A'},{value:'B'}]}}}
 vm.runInNewContext(src,ctx)
 const run=s=>vm.runInNewContext(s,ctx)

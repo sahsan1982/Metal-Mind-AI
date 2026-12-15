@@ -1,0 +1,38 @@
+const { chromium }=require('playwright')
+const assert=require('node:assert/strict')
+;(async()=>{
+ const b=await chromium.launch({channel:'chrome'})
+ try{
+ for(const width of [375,1280]){
+ const p=await b.newPage({viewport:{width,height:850}})
+ p.setDefaultTimeout(4500)
+ const click=t=>p.getByRole('button',{name:t,exact:true}).first().click()
+ const fill=async data=>{for(let [k,v] of Object.entries(data))await p.fill('[name='+k+']',v)}
+ await p.goto(require('url').pathToFileURL('site/index.html').href)
+ await p.fill('#ask','8 custom tiles')
+ await click('Prepare RFQ →')
+ await fill({name:'Trade A',email:'test@example.org'})
+ await click('Save supplier')
+ await p.check('[name=to]')
+ await fill({project:'Test',site:'Penrith',deadline:'2030-02-01'})
+ await click('Create request')
+ await click('Draft RFQ')
+ assert.match(await p.getAttribute('#openMail','href'),/test%40example.org/)
+ await click('Cancel')
+ await click('Enter quote')
+ await fill({ref:'A1',goods:'110',delivery:'10',gst:'12',days:'5',expiry:'2030-03-01',scope:'Review'})
+ await click('Save offer')
+ await click('Review order')
+ await click('Approve and prepare PO')
+ assert.equal(await p.locator('dialog[open]').count(),1)
+ await p.check('dialog input')
+ await click('Approve and prepare PO')
+ assert.match(await p.inputValue('#letter'),/132.00/)
+ await click('Cancel')
+ await p.reload()
+ await click('View PO')
+ await click('Cancel')
+ assert.ok(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))
+ }
+ }finally{await b.close()}
+})()
