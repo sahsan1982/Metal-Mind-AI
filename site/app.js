@@ -52,17 +52,17 @@ function render(){
 }
 function desk(){
  return `<section><span class=tag>PROCUREMENT DESK &nbsp; / &nbsp; AU</span>
- <h1>What do you need to source?</h1>
+ <h1>Your AI procurement manager</h1>
  <div id=chat>${db.messages.slice(-4).map(m=>'<p>'+h(m)+'</p>').join('')}</div>
  <div class=box><textarea id=ask aria-label="Request" placeholder="I need 240 m² of porcelain tiles in Blacktown by Friday…">${h(draft)}</textarea>
- <div class=row><div>${link('◉ Voice','voice()')} ${link('Import list','$(\'file\').click()')}</div>
+ <div class=row><div>${link('◉ Voice','voice()')} ${link('Match suppliers','discovery()')} ${link('Import list','$(\'file\').click()')}</div>
  <input hidden type=file id=file accept=".txt,.csv" onchange="loadList(this)">
  <div>${link(busy?'Thinking…':'Ask assistant','assist()')} ${link('Prepare RFQ →','prepare()',true)}</div></div></div>
- <p>Type any material, import a CSV or text list, or ask “What needs follow-up?”</p>
+ <p>Search · Source · Negotiate · Approve · Purchase<br>Import CSV with Material, Quantity and Unit columns or enter a request above.</p>
  ${['Show orders','Show suppliers','Compare quotes'].map(t=>'<button class=chip onclick="command(this.textContent)">'+t+'</button>').join('')}</section>`
 }
 async function loadList(el){const f=el.files[0];if(!f)return;if(f.size>30000)return notice('Choose a text or CSV list under 30 KB.')
- $('ask').value+='\n'+await f.text()}
+ try{schedule(parseList(await f.text()),f.name)}catch(e){notice(e.message)}finally{el.value=''}}
 function voice(){
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
  if(!R)return notice('Dictation unavailable. Type your request.')
@@ -75,7 +75,9 @@ async function assist(){
  if(/^show (orders|suppliers)|^compare quotes/i.test(t)){ $('ask').value='';return go(/order/i.test(t)?4:/suppl/i.test(t)?2:3)}
  draft=t
  let reply
- if(/follow.up|overdue/i.test(t)){
+ if(/^(find|match|search) suppliers/i.test(t))return discovery()
+ if(/^(prepare|create|draft) (an? )?(rfq|request for quot)/i.test(t))return prepare()
+ if(/^(what|which|show|list).*?(follow.up|overdue)/i.test(t)){
  reply=db.jobs.filter(j=>!j.po).flatMap(j=>j.rows.filter(due).map(r=>j.id+' · '+r.name)).join('\n')||'No overdue supplier replies recorded.'
  draft=''
  }else{
@@ -104,7 +106,7 @@ function prepare(){
  draft=$('ask').value.trim()
  if(!draft)return notice('Enter the quantities and materials first.')
  if(!db.vendors.length)return vendor(-1,true)
- form('Review request','<label>Materials and specifications<textarea name=text required>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Choose recipients</b>'+db.vendors.map((v,i)=>'<label><input type=checkbox name=to value="'+i+'"> '+h(v.name+' · '+v.email)+'</label>').join(''),'Create request',(x,f)=>{
+ form('Review request','<label>Materials and specifications<textarea name=text required>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Choose recipients</b>'+matches(draft).map(({v,i,hit})=>'<label><input type=checkbox name=to value="'+i+'"> '+h(v.name+' · '+v.email+(hit.length?' · matched '+hit.join(', '):''))+'</label>').join(''),'Create request',(x,f)=>{
  const rows=f.getAll('to').map(i=>({...db.vendors[i],history:[]}))
  if(!rows.length)return alert('Choose at least one supplier.')
  delete x.to;const id='RFQ-'+(1001+db.jobs.length)
@@ -112,6 +114,7 @@ function prepare(){
  })
 }
 function card(j){
+ if(!/^RFQ-[0-9]+$/.test(j.id))return ''
  const id="'"+j.id+"'",best=rank(j)[0]
  let body='<article><div class=row><small>'+j.id+' · '+h(j.project)+'</small><span class=pill>'+h(j.po?.status||'Quotes due '+j.deadline)+'</span></div><pre>'+h(j.text)+'</pre><p>'+h(j.site)+'</p>'
  if(j.po){
@@ -123,7 +126,7 @@ function card(j){
  const i=j.rows.indexOf(r),a=id+','+i,q=r.offer
  let info='<article><h3>'+h(r.name)+'</h3><small>'+h(r.email)+'</small><p></p>'
  if(r.closed)return info+'Declined</article>'
- if(q)info+='<h3>'+aud(total(q))+'</h3>Supply '+aud(q.goods)+'<br>Freight '+aud(q.delivery)+'<br>GST '+aud(q.gst)+'<p>'+q.days+' days · valid to '+q.expiry+'</p><b>'+h(q.ref)+'</b><p>'+h(q.scope)+'</p>'+link('Negotiate','mail('+a+',2)')+link('Review order','purchase('+a+')',true)+'<details><summary>Previous offers ('+r.history.length+')</summary>'+r.history.map(o=>'<p>'+h(o.ref)+' · '+aud(total(o))+' · '+h(o.scope)+'</p>').join('')+'</details>'
+ if(q)info+='<h3>'+aud(total(q))+'</h3>Supply '+aud(q.goods)+'<br>Freight '+aud(q.delivery)+'<br>GST '+aud(q.gst)+'<p>'+h(q.days)+' days · valid to '+h(q.expiry)+'</p><b>'+h(q.ref)+'</b><p>'+h(q.scope)+'</p>'+link('Negotiate','mail('+a+',2)')+link('Review order','purchase('+a+')',true)+'<details><summary>Previous offers ('+r.history.length+')</summary>'+r.history.map(o=>'<p>'+h(o.ref)+' · '+aud(total(o))+' · '+h(o.scope)+'</p>').join('')+'</details>'
  else info+=(r.sent?'<p class="pill '+(due(r)?'late':'')+'">Follow up '+fmt(r.next)+'</p>':'')+link(r.sent?'Follow up':'Draft RFQ','mail('+a+','+(r.sent?1:0)+')')+link('Declined','decline('+a+')')
  return info+link(q?'Record revision':'Enter quote','quote('+a+')')+'</article>'
  }).join('')+'</div></article>'
@@ -151,7 +154,10 @@ function quote(id,i){
 function purchase(id,i){
  const j=job(id),r=j.po||j.rows[i],q=r.offer,num=id.replace('RFQ','PO')
  const msg=[num,j.project,r.name,r.email,j.text,'Deliver to '+j.site,'Quote '+q.ref+' valid until '+q.expiry,q.scope,'Lead time '+q.days+' days','Supply '+aud(q.goods),'Freight '+aud(q.delivery),'GST '+aud(q.gst),'Total AUD '+aud(total(q)),'Please confirm receipt and delivery date.'].join('\n')
- if(j.po)return compose(r.email,num,msg,()=>{j.po.status='Sent';commit(num+' marked sent')},true)
+ if(j.po){
+ compose(r.email,num,msg,()=>{if(j.po.status==='Approved')j.po.status='Sent';commit(num+' marked sent')},true)
+ const print=document.createElement('button');print.type='button';print.textContent='Print / PDF';print.onclick=()=>printOrder(id);$('letter').after(print);return
+ }
  if(q.expiry<date())return notice('This quote expired. Record a revised offer first.')
  form('Purchase review','<pre>'+h(msg)+'</pre><label><input required type=checkbox> I reviewed the scope, evidence and price and have authority to approve. This records a local decision only.</label>','Approve and prepare PO',()=>{
  if(j.po||q.expiry<date())return

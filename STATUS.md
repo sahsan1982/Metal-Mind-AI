@@ -1,0 +1,7 @@
+# Phase 1 status
+- Implemented locally — free-text sourcing, voice dictation when supported, project grouping, vendor directory and matching by terms, reviewable material lists, individual email drafts, reminder flags, offer revisions and ranking, approval, print-to-PDF, activity and manual delivery tracking.
+- Automated checks — desktop and narrow Chrome tests in check.yml cover the sample workflow, CSV schedule, selected supplier, draft, quote, mandatory approval and saved PO. Check the run before release.
+- Partial — manual dispatch, replies and negotiations, browser-local decision record, single-user backup. Sign-in protects the API only. No organisation roles or authoritative purchasing control.
+- Configuration — set MM_STORAGE in Static Web App server settings to a dedicated Azure Tables connection string and create table MetalMindBuyers. Sign in, then save or restore explicitly. First snapshot limited to 30000 characters, as are updates. AI configuration is in README.
+- Planned — verified live product feeds and compliance, OCR and drawing extraction, autonomous messaging with offline scheduling, supplier portal, enforced approvals, payments, account administration.
+- Known limitations — no live orders or email delivery from the server. Typed commands recognise only a limited set. Browser speech varies. Local storage remains shared within one browser profile. Use sample data. Test cloud services with controlled accounts before operational use.
