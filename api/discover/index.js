@@ -1,3 +1,4 @@
+const sources=require('./sources')
 const catalog=require('./catalog.json')
 const cache=new Map()
 async function check(item){
@@ -24,13 +25,18 @@ module.exports=async function(ctx,req){
  const {ids,product,target,area}=req.body||{}
  if(Array.isArray(ids)){
  if(ids.length>20||!ids.every(n=>Number.isInteger(n)&&catalog[n]))return send(400,{})
- return send(200,{checks:await Promise.all(ids.map(i=>check(catalog[i]))),enabled:!!process.env.MM_PLACES_KEY})
+ return send(200,{checks:await Promise.all(ids.map(i=>check(catalog[i]))),enabled:!!process.env.MM_PLACES_KEY,web:!!process.env.MM_BRAVE_KEY})
  }
+ if(typeof product!=='string'||!product.trim()||product.length>100||typeof area!=='string'||area.length>100||typeof target!=='string'||!/^[A-Z]{2}$/.test(target))return send(400,{})
+ if(req.body.source==='catalogues')return send(200,await sources.catalogues({product,target,area}))
  let user
  try{user=JSON.parse(Buffer.from(req.headers['x-ms-client-principal'],'base64').toString())}catch{return send(401,{})}
  if(!process.env.MM_USER_ID||user?.userId!==process.env.MM_USER_ID||user.identityProvider!=='github')return send(403,{})
+ if(req.body.source==='web'){
+ if(!process.env.MM_BRAVE_KEY)return send(503,{})
+ try{return send(200,await sources.web(req.body))}catch{return send(502,{})}
+ }
  if(!process.env.MM_PLACES_KEY)return send(503,{})
- if(typeof product!=='string'||!product.trim()||product.length>100||typeof area!=='string'||area.length>100||typeof target!=='string'||!/^[A-Z]{2}$/.test(target))return send(400,{})
  const token=req.body.pageToken
  if(token!==undefined&&(typeof token!=='string'||token.length>4096))return send(400,{})
  const region=new Intl.DisplayNames(['en'],{type:'region'})
