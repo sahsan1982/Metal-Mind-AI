@@ -16,14 +16,14 @@ async function read(item){
  if(html.length>1500000)break
  }
  const lower=html.toLowerCase().replace(/&#64;|%40/g,'@')
- return {checked:new Date().toISOString(),state:'checked',email:lower.includes(item.email),phone:lower.replace(/\D/g,'').includes(item.phone.replace(/\D/g,''))}
+ return {checked:new Date().toISOString(),state:'checked',email:lower.includes(item.email),phone:!!item.phone&&lower.replace(/\D/g,'').includes(item.phone.replace(/\D/g,''))}
 }
 module.exports=async function(ctx,req){
  const send=(status,body)=>{ctx.res={status,body,headers:{'Cache-Control':'no-store','Content-Type':'application/json'}}}
  if(!req.headers['content-type']?.startsWith('application/json'))return send(400,{})
  const {ids,product,target,area}=req.body||{}
  if(Array.isArray(ids)){
- if(ids.length>catalog.length||!ids.every(n=>Number.isInteger(n)&&catalog[n]))return send(400,{})
+ if(ids.length>20||!ids.every(n=>Number.isInteger(n)&&catalog[n]))return send(400,{})
  return send(200,{checks:await Promise.all(ids.map(i=>check(catalog[i]))),enabled:!!process.env.MM_PLACES_KEY})
  }
  let user
@@ -31,13 +31,15 @@ module.exports=async function(ctx,req){
  if(!process.env.MM_USER_ID||user?.userId!==process.env.MM_USER_ID||user.identityProvider!=='github')return send(403,{})
  if(!process.env.MM_PLACES_KEY)return send(503,{})
  if(typeof product!=='string'||!product.trim()||product.length>100||typeof area!=='string'||area.length>100||typeof target!=='string'||!/^[A-Z]{2}$/.test(target))return send(400,{})
+ const token=req.body.pageToken
+ if(token!==undefined&&(typeof token!=='string'||token.length>4096))return send(400,{})
  const region=new Intl.DisplayNames(['en'],{type:'region'})
  try{
- const res=await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9500),headers:{'Content-Type':'application/json','X-Goog-Api-Key':process.env.MM_PLACES_KEY,'X-Goog-FieldMask':'places.displayName,places.formattedAddress,places.addressComponents,places.websiteUri,places.internationalPhoneNumber,places.googleMapsUri,places.primaryTypeDisplayName,places.attributions'},body:JSON.stringify({textQuery:[product,'suppliers',area,region.of(target)].join(' '),languageCode:'en',pageSize:15})})
+ const res=await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9500),headers:{'Content-Type':'application/json','X-Goog-Api-Key':process.env.MM_PLACES_KEY,'X-Goog-FieldMask':'nextPageToken,places.id,places.displayName,places.formattedAddress,places.addressComponents,places.websiteUri,places.internationalPhoneNumber,places.googleMapsUri,places.primaryTypeDisplayName,places.attributions'},body:JSON.stringify({textQuery:[product,'suppliers',area,region.of(target)].join(' '),languageCode:'en',pageSize:20,...(token?{pageToken:token}:{})})})
  if(!res.ok)return send(res.status===429?429:502,{})
- const items=(await res.json()).places||[]
+ const {places:items=[],nextPageToken}=await res.json()
  const clean=s=>s.toLowerCase().replace(/[^\p{L}\d]/gu,' ')
  const matches=items.filter(p=>p.addressComponents?.some(a=>a.types.includes('country')&&a.shortText===target)&&(!area||(' '+clean(p.formattedAddress||'')+' ').includes(' '+clean(area)+' ')))
- return send(200,{places:matches.map(p=>({name:p.displayName?.text,address:p.formattedAddress,phone:p.internationalPhoneNumber,website:p.websiteUri,map:p.googleMapsUri,trade:p.primaryTypeDisplayName?.text,credits:p.attributions}))})
+ return send(200,{nextPageToken,places:matches.map(p=>({id:p.id,name:p.displayName?.text,address:p.formattedAddress,phone:p.internationalPhoneNumber,website:p.websiteUri,map:p.googleMapsUri,trade:p.primaryTypeDisplayName?.text,credits:p.attributions}))})
  }catch{return send(502,{})}
 }

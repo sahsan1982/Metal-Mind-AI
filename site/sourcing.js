@@ -39,8 +39,10 @@ function discovery(prior){
  change()
 }
 function norm(t){return String(t||'').trim().toLowerCase().replace(/\s+/g,' ')}
+function queryWords(s){return [...new Set(norm(s.product).match(/[\p{L}\d]+/gu)||[])].filter(w=>w.length>1&&!/^\d+$/.test(w)&&!['for','the','of','and','need','with','please','sheets','boxes','units','kg','to'].includes(w))
+}
 function shortlist(s,source=db.vendors){
- const words=[...new Set(norm(s.product).match(/[\p{L}\d]+/gu)||[])].filter(w=>w.length>1&&!/^\d+$/.test(w)&&!['for','the','of','and','need','with','please','sheets','boxes','units','kg','to'].includes(w))
+ const words=queryWords(s)
  return source.map((v,i)=>{
  const terms=norm(v.trade).split(/[^\p{L}\d]+/u).map(k=>k.replace(/s$/,''))
  const hit=words.filter(w=>terms.includes(w.replace(/s$/,'')))
@@ -52,12 +54,12 @@ function results(){
  const pick=({v,i,hit})=>'<label class=pick><input type=checkbox name=to value="'+i+'"> <b>'+h(v.name)+'</b><br>'+h(v.trade+' · '+v.email)+'<small>'+h(v.area||countryName(v.country))+' · '+h(hit.length?'matched '+hit.join(', '):'Confirm product availability')+'</small></label>'
  const matched=rows.filter(x=>x.hit.length),other=rows.filter(x=>!x.hit.length)
  const edit=db.vendors.map((v,i)=>!v.country||s.scope==='Local'&&v.country===s.target&&!v.area?'<button type=button onclick="vendor('+i+',true)">Update '+h(v.name)+'</button>':'').join('')
- form('Choose suppliers','<small>2 of 3 · '+h(locationText(s))+'</small><h3>'+h(s.product)+'</h3><button type=button onclick="discovery(searchState)">Edit search</button><p>'+matched.length+' saved product matches</p>'+matched.map(pick).join('')+(other.length?'<details><summary>Other suppliers in this area ('+other.length+')</summary>'+other.map(pick).join('')+'</details>':'')+(edit?'<details><summary>Missing location details</summary>'+edit+'</details>':'')+'<hr><div id=online></div><hr><b>Search outside MetalMind</b><small>Opens an external search with the product terms and sourcing location. Confirm contact details before adding a supplier.</small><a target=_blank rel=noreferrer href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query)+'">Search Google Maps ↗</a><a target=_blank rel=noreferrer href="https://www.google.com/search?q='+encodeURIComponent(query)+'">Search web ↗</a><p><button type=button onclick="vendor(-1,true)">Add supplier</button></p><small>Choose at least one recipient. No email will be sent.</small>', 'Prepare RFQ →',(_,f)=>{
+ form('Choose suppliers','<small>2 of 3 · '+h(locationText(s))+'</small><h3>'+h(s.product)+'</h3><button type=button onclick="discovery(searchState)">Edit search</button><p>'+matched.length+' saved product matches</p><div id=online></div>'+(other.length?'<details><summary>Other suppliers in this area ('+other.length+')</summary>'+other.map(pick).join('')+'</details>':'')+(edit?'<details><summary>Missing location details</summary>'+edit+'</details>':'')+'<hr><b>Search outside MetalMind</b><small>Opens an external search with the product terms and sourcing location. Confirm contact details before adding a supplier.</small><a target=_blank rel=noreferrer href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query)+'">Search Google Maps ↗</a><a target=_blank rel=noreferrer href="https://www.google.com/search?q='+encodeURIComponent(query)+'">Search web ↗</a><p><button type=button onclick="vendor(-1,true)">Add supplier</button></p><small>Choose at least one recipient. No email will be sent.</small>', 'Prepare RFQ →',(_,f)=>{
  const selected=rows.filter(({i})=>f.getAll('to').includes(String(i))).map(x=>x.v)
  if(selected.length)prepare(selected)
  })
  const m=$('modal'),btn=m.querySelector('button.primary')
- directory(s)
+ directory(s,matched,pick)
  const selectedEmails=s.chosen||[]
  for(const box of m.querySelectorAll('[name=to]'))box.checked=selectedEmails.includes(db.vendors[box.value].email)
  btn.disabled=!m.querySelector('[name=to]:checked')

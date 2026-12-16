@@ -18,5 +18,13 @@ assert.deepEqual(JSON.parse(fs.readFileSync('site/discover.js','utf8').split('co
  const place=(country,formattedAddress)=>({formattedAddress,addressComponents:[{types:['country'],shortText:country}]})
  global.fetch=async()=>Response.json({places:[place('AU','Penrith, NSW'),place('GB','Penrith'),place('AU','Melbourne')]})
  await discover(ctx,req);assert.equal(ctx.res.body.places.length,1)
+ req.body.pageToken='next'
+ global.fetch=async(url,opt)=>{
+ const payload=JSON.parse(opt.body)
+ assert.equal(payload.pageSize,20)
+ assert.equal(payload.pageToken,'next')
+ return Response.json({places:[],nextPageToken:'last'})
+ }
+ await discover(ctx,req);assert.equal(ctx.res.body.nextPageToken,'last')
  console.log('Directory, lookup and geography tests passed')
 })()
