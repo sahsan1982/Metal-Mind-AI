@@ -16,7 +16,7 @@ function ranked(items){
  const v=x.v
  const contact=Number(Boolean(v.email))+Number(Boolean(v.phone))+Number(Boolean(v.website))
  return {...x,contact}
- }).sort((a,b)=>b.hit.length-a.hit.length||b.contact-a.contact||a.v.name.localeCompare(b.v.name))
+ }).sort((a,b)=>b.hit.length-a.hit.length||Number(b.local||0)-Number(a.local||0)||b.contact-a.contact||a.v.name.localeCompare(b.v.name))
  .filter(({v})=>{
  const keys=[v.email&&'mail:'+norm(v.email),v.phone&&'tel:'+v.phone.replace(/\D/g,''),'name:'+norm(v.name).replace(/[^\p{L}\d]/gu,''),v.id&&'place:'+v.id].filter(Boolean)
  if(keys.some(k=>seen.has(k)))return false
@@ -33,20 +33,20 @@ async function directory(s,matched,pick){
  panel.innerHTML='<section class=analysis aria-live=polite></section><div id=multi><button type=button id=across>Search across sources</button><small id=disclosure></small><div role=status id=coverage></div></div><div id=profiles></div><button id=expand type=button>Show 20 more</button><div id=wider>Checking wider search availability…</div>'
  const profiles=$('profiles'),expand=$('expand'),wider=$('wider'),summary=panel.querySelector('section')
  function draw(){
- const list=ranked(entries),shown=list.slice(0,limit),best=list[0]
+ const list=ranked(entries.map(x=>({...x,local:x.v.country===s.home}))),shown=list.slice(0,limit),best=list[0]
  const full=list.filter(x=>words.length&&x.hit.length===words.length).length
  const inbox=list.filter(x=>x.v.email).length
  summary.innerHTML='<span class=tag>SUPPLIER ANALYSIS</span><h3>Showing '+shown.length+' of '+list.length+' candidates</h3>'+
  (best?'<p>'+full+' match all search terms · '+inbox+' have a listed email</p><b>'+h(best.v.name)+'</b> '+(best.hit.length?'matches '+h(best.hit.join(', '))+'.':'needs a product check.')+
  (words.some(w=>!best.hit.includes(w))?' Confirm '+h(words.filter(w=>!best.hit.includes(w)).join(', '))+'.':''):'<p>No product matches in this area.</p>')+
  (list.length<20?'<p>Fewer than 20 found. Try a wider area or fewer product terms.</p>':'')+
- '<details><summary>How ranking works</summary>Within your selected geography, more matching product terms rank first. Ties use contact details available, then alphabetical order. Confirm actual products, pricing, delivery and compliance. Product links come from merchant catalogues. Web pages are leads and require location checks.</details>'
+ '<details><summary>How ranking works</summary>Within your selected geography, more matching product terms rank first. Ties favour the delivery country, then contact details available, then alphabetical order. Confirm actual products, pricing, delivery and compliance. Product links come from merchant catalogues. Web pages are leads and require location checks.</details>'
  profiles.replaceChildren()
  const pending=[]
  shown.forEach(({v,hit,source,i},k)=>{
  const card=document.createElement('article')
  const missing=words.filter(w=>!hit.includes(w))
- card.innerHTML='<div class=row><b>#'+(k+1)+' · '+h(v.name)+'</b><span class=pill>'+source+'</span></div><small>'+h(v.area||v.address||countryName(s.target))+'</small><p>'+h(v.trade||'Product range unconfirmed')+'</p><small>'+hit.length+' of '+words.length+' product terms'+(hit.length?' · matched '+h(hit.join(', ')):'')+'</small>'+(missing.length?'<small>Check '+h(missing.join(', '))+'</small>':'')+contacts(v)
+ card.innerHTML='<div class=row><b>#'+(k+1)+' · '+h(v.name)+'</b><span class=pill>'+source+'</span></div><small>'+h([v.area||v.address,countryName(v.country)].filter(Boolean).join(', '))+'</small><p>'+h(v.trade||'Product range unconfirmed')+'</p><small>'+hit.length+' of '+words.length+' product terms'+(hit.length?' · matched '+h(hit.join(', ')):'')+'</small>'+(missing.length?'<small>Check '+h(missing.join(', '))+'</small>':'')+contacts(v)
  if(v.links?.length)card.insertAdjacentHTML('beforeend','<details open><summary>Catalogue products</summary>'+v.links.map(x=>external(x.url,x.title)).join('<br>')+'</details>')
  if(source==='Saved'){
  card.insertAdjacentHTML('beforeend',pick({v,i,hit}))
@@ -59,7 +59,7 @@ async function directory(s,matched,pick){
  if(!checks.has(i))pending.push({i,label})
  }else{
  card.insertAdjacentHTML('beforeend',external(v.map,'Google Maps')+(v.credits||[]).map(c=>external(c.providerUri,c.provider||'Source')||h(c.provider)).join(' ')+'<button type=button>Add verified details</button>')
- card.querySelector('button').onclick=()=>vendor(-1,true,source==='Catalogue'?{...v,trade:s.product,area:s.area,country:s.target}:null)
+ card.querySelector('button').onclick=()=>vendor(-1,true,source==='Catalogue'?{...v,trade:s.product,area:s.area,country:v.country||s.target}:null)
  }
  profiles.append(card)
  })
@@ -86,7 +86,7 @@ async function directory(s,matched,pick){
  expand.onclick=()=>{limit+=20;check(draw())}
  const across=$('across'),coverage=$('coverage'),disclosure=$('disclosure')
  const options=lookup({ids:[]}).catch(()=>null)
- const base={product:s.product,target:s.target,area:s.area}
+ const base={product:s.product,target:s.target,area:s.area,global:s.scope==='Global'}
  const siteKey=url=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{return ''}}
  const providers=[
  {name:'Catalogue',source:'catalogues',can:true},
@@ -120,7 +120,7 @@ async function directory(s,matched,pick){
  function configure(data){
  providers[1].can=!!data?.web
  providers[2].can=!!data?.enabled
- disclosure.textContent='Searches '+providers.filter(p=>p.can).map(p=>p.name).join(' + ')+'. Only product terms go to merchant sites. Wider search engines also receive the selected location. Remove confidential details first.'
+ disclosure.textContent=(base.global?'Global directory and catalogue search. Google Maps focuses on the delivery country. ':'')+'Searches '+providers.filter(p=>p.can).map(p=>p.name).join(' + ')+'. Only product terms go to merchant sites. Wider search engines also receive the selected location. Remove confidential details first.'
  wider.textContent='';const unavailable=providers.filter(p=>!p.can).map(p=>p.name)
  if(unavailable.length)wider.textContent=unavailable.join(' and ')+' unavailable. External search links are below.'
  }

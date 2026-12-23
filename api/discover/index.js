@@ -28,7 +28,7 @@ module.exports=async function(ctx,req){
  return send(200,{checks:await Promise.all(ids.map(i=>check(catalog[i]))),enabled:!!process.env.MM_PLACES_KEY,web:!!process.env.MM_BRAVE_KEY})
  }
  if(typeof product!=='string'||!product.trim()||product.length>100||typeof area!=='string'||area.length>100||typeof target!=='string'||!/^[A-Z]{2}$/.test(target))return send(400,{})
- if(req.body.source==='catalogues')return send(200,await sources.catalogues({product,target,area}))
+ if(req.body.source==='catalogues')return send(200,await sources.catalogues({product,target,area,global:req.body.global===true}))
  let user
  try{user=JSON.parse(Buffer.from(req.headers['x-ms-client-principal'],'base64').toString())}catch{return send(401,{})}
  if(!process.env.MM_USER_ID||user?.userId!==process.env.MM_USER_ID||user.identityProvider!=='github')return send(403,{})

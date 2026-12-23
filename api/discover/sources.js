@@ -35,20 +35,20 @@ async function products(host,q){
  cache.set(key,{promise,until:Date.now()+600000})
  try{return await promise}catch(e){cache.delete(key);throw e}
 }
-async function catalogues({product,target,area}){
+async function catalogues({product,target,area,global=false}){
  const q=words(product).filter(t=>t.length>1&&!/^\d+$/.test(t)&&!['please','need','for','of','sheets','boxes','pcs','units','kg','and','the','quote','suppliers','find'].includes(t)).join(' ')
- const eligible=stores.filter(([country,,,places])=>country===target&&(!area||places.toLowerCase().split(',').includes(area.trim().toLowerCase())))
+ const eligible=stores.filter(([country,,,places])=> (global||country===target)&&(!area||places.toLowerCase().split(',').includes(area.trim().toLowerCase())))
  if(!q||!eligible.length)return {searched:0,failed:0,places:[]}
  const responses=await Promise.allSettled(eligible.map(async([country,name,host,locations])=>{
  const links=await products(host,q)
- return links.length?{name,website:'https://'+host,links,address:locations.split(',').filter(Boolean).join(', ')||country,trade:links.map(p=>p.title).join(' · ')}:null
+ return links.length?{country,name,website:'https://'+host,links,address:locations.split(',').filter(Boolean).join(', ')||country,trade:links.map(p=>p.title).join(' · ')}:null
  }))
  return {searched:eligible.length,failed:responses.filter(r=>r.status==='rejected').length,places:responses.map(r=>r.value).filter(Boolean)}
 }
-async function web({product,area,target,offset=0}){
+async function web({product,area,target,offset=0,global=false}){
  if(!Number.isInteger(offset)||offset<0||offset>9)throw Error()
  const country=new Intl.DisplayNames(['en'],{type:'region'}).of(target)
- const params=new URLSearchParams({q:[product,'supplier manufacturer distributor',area,country].join(' '),count:20,offset,safesearch:'moderate'})
+ const params=new URLSearchParams({q:[product,'supplier manufacturer distributor',area,global?'':country].join(' '),count:20,offset,safesearch:'moderate'})
  const r=await fetch('https://api.search.brave.com/res/v1/web/search?'+params,{headers:{Accept:'application/json','X-Subscription-Token':process.env.MM_BRAVE_KEY},redirect:'error',signal:AbortSignal.timeout(9500)})
  if(!r.ok)throw Error()
  const page=await r.json()

@@ -5,7 +5,7 @@ const aud=n=>(n/100).toLocaleString('en-AU',{style:'currency',currency:'AUD'})
 const key='metal.workspace.1'
 let raw=localStorage.getItem(key),db=JSON.parse(raw)||{vendors:[],jobs:[],events:[],messages:[]}
 let page=0,project='',draft='',active='',busy=false
-const tabs=['Desk','Projects','Suppliers','Quotes','Orders','Activity']
+const tabs=['Overview','RFQs & follow-ups','Supplier search','Quote comparison','Orders','Activity']
 const fmt=t=>new Date(t).toLocaleString('en-AU')
 const job=id=>db.jobs.find(j=>j.id===id)
 const due=r=>r.sent&&!r.offer&&!r.closed&&r.next<=Date.now()
@@ -33,32 +33,32 @@ function form(title,body,submit,fn){
 }
 function go(n){if($('ask'))draft=$('ask').value;page=n;active='';notice();render()}
 function render(){
- $('tabs').innerHTML=tabs.map((t,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+t+'</button>').join('')
+ $('tabs').innerHTML=tabs.map((t,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+icon(i)+t+'</button>').join('')
  const all=db.jobs.filter(j=>!project||project===j.project)
- const pending=all.filter(j=>!j.po)
- const orders=all.filter(j=>j.po)
- const late=pending.reduce((s,j)=>s+j.rows.filter(due).length,0)
- const metrics=['Open requests','Follow-ups due','Approved incl. GST'].map((x,i)=>'<article><small>'+x+'</small><div class=metric>'+[pending.length,late,aud(orders.reduce((n,j)=>n+total(j.po.offer),0))][i]+'</div></article>').join('')
- let body=page===0?desk():''
- if([0,1,3,4].includes(page)){
- body+='<div class=row><h2>'+['Project overview','Projects','','Quote comparison','Orders'][page]+'</h2><select aria-label="Project" onchange="project=this.value;render()"><option value="">All projects</option>'+[...new Set(db.jobs.map(j=>j.project))].map(n=>'<option '+(project===n?'selected':'')+'>'+h(n)+'</option>').join('')+'</select></div><div class=grid>'+metrics+'</div><h2>'+(page===4?'Purchase orders':'Requests')+'</h2>'
- let list=page===4?orders:page===3?pending:all
- body+=list.map(j=>card(j)).join('')||'<article>'+ (page===4?'Approved purchases will appear here.':'Describe materials on the Desk to start a request.')+'</article>'
+ $('locale').textContent='Delivery · '+countryName(homeRegion())
+ const filter='<select aria-label="Project" onchange="project=this.value;render()"><option value="">All projects</option>'+[...new Set(db.jobs.map(j=>j.project))].map(n=>'<option '+(project===n?'selected':'')+'>'+h(n)+'</option>').join('')+'</select>'
+ const subtitles=['Find suppliers, issue RFQs and compare commercial and compliance details.','Review drafts, record responses and track supplier reminders.','Search across countries or add a supplier to your directory.','Compare delivered costs, lead times, certificates and exclusions.','Approved orders and delivery progress.','Decision history and changes on this device.']
+ let body='<div class=row><h1>'+(page===0?'Procurement, with a global view.':tabs[page])+'</h1>'+([1,3,4].includes(page)?filter:'')+'</div><p class=muted>'+subtitles[page]+'</p>'
+ if(page===0)body+=overview(db.jobs)+desk()+pipeline(db.jobs)
+ if([1,3,4].includes(page)){
+ let list=page===4?all.filter(j=>j.po):page===3?all.filter(j=>j.rows.some(r=>r.offer)):all
+ body+=link('Create RFQ','go(2)',true)+overview(all)+(list.map(card).join('')||'<article>No records to show yet.</article>')
  }else if(page===2){
- body+='<div class=row><h2>Supplier directory</h2>'+link('Add supplier','vendor()',true)+'</div><input placeholder="Search by trade, name or location" oninput="filterV(this.value)"><div id=directory></div>'
- }else body+='<div class=row><h2>Activity on this device</h2>'+link('Export records','exportData()')+'</div>'+db.events.map(e=>'<article><small>'+fmt(e.time)+'</small><p>'+h(e.event)+'</p></article>').join('')
+ body+=desk()+'<div class=row><h2>Supplier directory</h2>'+link('Add supplier','vendor()',true)+'</div><input placeholder="Search by trade, name or location" oninput="filterV(this.value)"><div id=directory></div>'
+ }else if(page===5)body+='<div class=row><h2>Local activity</h2>'+link('Export records','exportData()')+'</div>'+db.events.map(e=>'<article><small>'+fmt(e.time)+'</small><p>'+h(e.event)+'</p></article>').join('')+'<h2>Conversations</h2>'+db.messages.map(m=>'<pre>'+h(m)+'</pre>').join('')
  $('view').innerHTML=body
  if(page===2)filterV('')
+ $('tabs').querySelector('.active').scrollIntoView({block:'nearest',inline:'nearest'})
 }
 function desk(){
- return `<section><span class=tag>PROCUREMENT DESK &nbsp; / &nbsp; AU</span>
- <h1>Your AI procurement manager</h1>
+ return `<section><span class=tag>Sourcing assistant</span>
+ <h2>What materials do you need?</h2>
  <div id=chat>${db.messages.slice(-4).map(m=>'<p>'+h(m)+'</p>').join('')}</div>
  <div class=box><textarea id=ask aria-label="Request" placeholder="I need 240 m² of porcelain tiles in Blacktown by Friday…">${h(draft)}</textarea>
- <div class=row><div>${link('◉ Voice','voice()')} ${link('Import list','$(\'file\').click()')}</div>
+ <div class=row><div>${link('Guided request','requirements()')} ${link('◉ Voice','voice()')} ${link('Import list','$(\'file\').click()')}</div>
  <input hidden type=file id=file accept=".txt,.csv" onchange="loadList(this)">
  <div>${link(busy?'Thinking…':'Ask assistant','assist()')} ${link('Find suppliers →','discovery()',true)}</div></div></div>
- <p>Search · Source · Negotiate · Approve · Purchase<br>Import CSV with Material, Quantity and Unit columns or enter a request above.</p>
+ <p>Import CSV with Material, Quantity and Unit columns or enter a request above.</p>
  ${['Show orders','Show suppliers','Compare quotes'].map(t=>'<button class=chip onclick="command(this.textContent)">'+t+'</button>').join('')}</section>`
 }
 async function loadList(el){const f=el.files[0];if(!f)return;if(f.size>30000)return notice('Choose a text or CSV list under 30 KB.')
@@ -74,11 +74,12 @@ async function assist(){
  const t=$('ask').value.trim();if(!t)return notice('Enter a question first.')
  if(/^show (orders|suppliers)|^compare quotes/i.test(t)){ $('ask').value='';return go(/order/i.test(t)?4:/suppl/i.test(t)?2:3)}
  draft=t
+ if(/^(i need|we need|buy )/i.test(t))return requirements()
  let reply
  if(/\b(find|match|search|source|contact|request|send|get)\b.*\b(suppliers?|quotes?|quotations?|rfqs?)\b/i.test(t))return discovery()
  if(/^(prepare|create|draft) (an? )?(rfq|request for quot)/i.test(t))return discovery()
  if(/^(what|which|show|list).*?(follow.up|overdue)/i.test(t)){
- reply=db.jobs.filter(j=>!j.po).flatMap(j=>j.rows.filter(due).map(r=>j.id+' · '+r.name)).join('\n')||'No overdue supplier replies recorded.'
+ reply=db.jobs.filter(j=>!j.po&&!j.closed).flatMap(j=>j.rows.filter(due).map(r=>j.id+' · '+r.name)).join('\n')||'No overdue supplier replies recorded.'
  draft=''
  }else{
  busy=true;notice('Checking assistant…')
@@ -105,62 +106,77 @@ function vendor(i=-1,back=false,entry=null){
 function prepare(selected){
  if(!selected.length)return
  const criteria={...searchState}
- form('3 of 3 · Review request','<label>Materials and specifications<textarea name=text required>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Selected recipients</b><p>'+h(locationText(criteria))+'</p>'+selected.map(v=>'<p>'+h(v.name+' · '+v.email)+'</p>').join('')+'<button type=button onclick="results()">Change suppliers</button><p></p>','Create request',(x,f)=>{
+ const req=intake?.draft===draft?intake:null
+ if(selected.length>Number(criteria.cap||100))return alert('Reduce the number of recipients or edit your search limit.')
+ form('3 of 3 · Review request','<label>Materials and specifications<textarea name=text required>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address','text',req?.city||'')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Selected recipients</b><p>'+h(locationText(criteria))+'</p>'+selected.map(v=>'<p>'+h(v.name+' · '+v.email)+'</p>').join('')+'<button type=button onclick="results()">Change suppliers</button><p></p>','Create request',(x,f)=>{
+ if(req&&x.deadline>req.needed)return alert('Quote deadline must be on or before delivery.')
+ x.request=req;x.currency=baseCurrency(criteria.home);x.created=date()
  const rows=selected.map(v=>({...v,history:[]}));x.sourcing=criteria
  if(!rows.length)return alert('Choose at least one supplier.')
  delete x.to;const id='RFQ-'+(1001+db.jobs.length)
- db.jobs.unshift({...x,id,rows});draft='';project=x.project;page=1;commit(id+' created for '+project)
+ db.jobs.unshift({...x,id,rows});draft='';project=x.project;intake=null;page=1;commit(id+' created for '+project)
  })
 }
 function card(j){
  if(!/^RFQ-[0-9]+$/.test(j.id))return ''
  const id="'"+j.id+"'",best=rank(j)[0]
- let body='<article><div class=row><small>'+j.id+' · '+h(j.project)+'</small><span class=pill>'+h(j.po?.status||'Quotes due '+j.deadline)+'</span></div><small>'+h(j.sourcing?locationText(j.sourcing):'')+'</small><pre>'+h(j.text)+'</pre><p>'+h(j.site)+'</p>'
+ let body='<article><div class=row><small>'+j.id+' · '+h(j.project)+'</small><span class=pill>'+h(step(j))+'</span></div><small>'+h(j.sourcing?locationText(j.sourcing):'')+'</small><pre>'+h(j.text)+'</pre><p>'+h(j.site)+'</p>'
+ body+='<small>Response deadline · '+h(j.deadline)+'</small>'+compare(j)
  if(j.po){
  const p=j.po
- return body+'<h3>'+h(p.name)+' · '+aud(total(p.offer))+'</h3>'+link('View PO','purchase('+id+')')+link('Update delivery','track('+id+')')+'<p>'+h(p.notes)+'</p></article>'
+ return body+'<h3>'+h(p.name)+' · '+h(amount(p.offer))+'</h3>'+link('View PO','purchase('+id+')')+link('Update delivery','track('+id+')')+'<p>'+h(p.notes)+'</p></article>'
  }
- if(best)body+='<p>Lowest recorded total · '+h(best.name)+' · '+aud(total(best.offer))+'<br><small>Review scope, evidence and validity before choosing. All prices in AUD.</small></p>'
+ body+=link(j.closed?'Reopen RFQ':'Close RFQ','toggleRequest('+id+')')
+ if(j.closed)return body+'</article>'
  return body+'<div class=grid>'+[...rank(j),...j.rows.filter(r=>!r.offer||r.closed)].map(r=>{
  const i=j.rows.indexOf(r),a=id+','+i,q=r.offer
  let info='<article><h3>'+h(r.name)+'</h3><small>'+h(r.email)+'</small><p></p>'
  if(r.closed)return info+'Declined</article>'
- if(q)info+='<h3>'+aud(total(q))+'</h3>Supply '+aud(q.goods)+'<br>Freight '+aud(q.delivery)+'<br>GST '+aud(q.gst)+'<p>'+h(q.days)+' days · valid to '+h(q.expiry)+'</p><b>'+h(q.ref)+'</b><p>'+h(q.scope)+'</p>'+link('Negotiate','mail('+a+',2)')+link('Review order','purchase('+a+')',true)+'<details><summary>Previous offers ('+r.history.length+')</summary>'+r.history.map(o=>'<p>'+h(o.ref)+' · '+aud(total(o))+' · '+h(o.scope)+'</p>').join('')+'</details>'
+ if(q)info+='<h3>'+h(amount(q))+'</h3>Supply '+amount(q,q.goods)+'<br>Freight '+amount(q,q.delivery)+'<br>Tax '+amount(q,q.gst)+'<p>'+h(q.days)+' days · valid to '+h(q.expiry)+'</p><b>'+h(q.ref)+'</b><p>'+h(q.scope)+'</p>'+link('Negotiate','mail('+a+',2)')+link('Review order','purchase('+a+')',true)+'<details><summary>Previous offers ('+r.history.length+')</summary>'+r.history.map(o=>'<p>'+h(o.ref)+' · '+h(amount(o))+' · '+h(o.scope)+'</p>').join('')+'</details>'
  else info+=(r.sent?'<p class="pill '+(due(r)?'late':'')+'">Follow up '+fmt(r.next)+'</p>':'')+link(r.sent?'Follow up':'Draft RFQ','mail('+a+','+(r.sent?1:0)+')')+link('Declined','decline('+a+')')
  return info+link(q?'Record revision':'Enter quote','quote('+a+')')+'</article>'
  }).join('')+'</div></article>'
 }
+function toggleRequest(id){const j=job(id);j.closed=!j.closed;commit(id+(j.closed?' closed':' reopened'))}
 function decline(id,i){if(confirm('Mark supplier as declined and stop reminders?')){job(id).rows[i].closed=true;commit(id+' · '+job(id).rows[i].name+' declined')}}
 function mail(id,i,type){
  const j=job(id),r=j.rows[i],subject=['Quotation request','Quotation reminder','Request for revised offer'][type]+' · '+id
- const msg='Hello '+r.name+',\n\n'+['Please quote for','Following up on our request for','Please confirm your best revised price and delivery terms for'][type]+':\n'+j.text+'\n\nDelivery to '+j.site+'. Please respond by '+j.deadline+' with supply, freight, GST, lead time, exclusions, warranty, validity and supporting compliance documents.\n\nThank you.'
- compose(r.email,subject,msg,()=>{r.sent=true;r.next=Date.now()+j.hours*3600000;commit(subject+' · marked sent to '+r.email)})
+ const msg='Hello '+r.name+',\n\n'+['Please quote for','Following up on our request for','Please confirm your best revised price and delivery terms for'][type]+':\n'+j.text+'\n\nDelivery to '+j.site+'. Please respond by '+j.deadline+' with supply, currency, freight, taxes, lead time, exclusions, warranty, validity and supporting compliance documents.\n\nThank you.'
+ compose(r.email,subject,msg,()=>{r.lastMessage=$('letter').value;r.sentAt=Date.now();r.sent=true;r.next=Date.now()+j.hours*3600000;commit(subject+' · marked sent to '+r.email)})
 }
 function compose(email,subject,msg,fn,locked=false){
  form(subject,'<p>'+h(email)+'</p><textarea style="height:230px" id=letter '+(locked?'readonly':'')+'>'+h(msg)+'</textarea><p><a id=openMail>Open email app ↗</a> · <a href="#" id=download>Save text</a></p><label><input type=checkbox required> I sent this message separately</label>','Record as sent',fn)
+ const approve=document.createElement('label')
+ approve.innerHTML='<input required type=checkbox> Approve this draft and recipient for email'
+ const open=$('openMail')
+ open.before(approve)
+ const box=approve.querySelector('input')
  const refresh=()=>{const body=$('letter').value;$('openMail').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);$('download').download='MetalMind.txt';$('download').href='data:text/plain;charset=utf-8,'+encodeURIComponent(body)}
- $('letter').oninput=refresh;refresh()
+ const reset=()=>{$('modal').querySelector('form > label input').checked=false;box.checked=false;open.removeAttribute('href');open.textContent='Approve to open email app'}
+ box.onchange=()=>{if(!box.checked)return reset();refresh();open.textContent='Open email app ↗'}
+ $('letter').oninput=()=>{refresh();reset()};refresh();reset()
 }
 function quote(id,i){
  const r=job(id).rows[i],q=r.offer||{}
  const price=(k,l)=>field(k,l,'number',q[k]===undefined?'':q[k]/100,'required min=0 max=999999999 step=.01')
- form('Offer from '+r.name,field('ref','Quotation number and version')+price('goods','Supply and installation excluding GST')+price('delivery','Freight excluding GST')+price('gst','GST amount as quoted')+field('days','Lead time in days','number',q.days,'required min=0')+field('expiry','Valid until','date',q.expiry)+field('scope','Terms, exclusions and compliance evidence','text',q.scope),'Save offer',x=>{
+ form('Offer from '+r.name,field('ref','Quotation number and version')+quoteDetails(job(id),q)+price('goods','Supply total excluding tax')+price('delivery','Freight excluding tax')+price('gst','Tax or GST as quoted')+field('days','Lead time in days','number',q.days,'required min=0')+field('expiry','Valid until','date',q.expiry)+field('scope','Terms, exclusions and compliance evidence','text',q.scope),'Save offer',x=>{
  for(const k of ['goods','delivery','gst'])x[k]=cents(x[k])
  if(!x.goods)return alert('Enter the quoted supply cost.')
- if(r.offer)r.history.push(r.offer);r.offer=x;commit(id+' · '+r.name+' · '+x.ref+' '+aud(total(x)))
+ if(r.offer)r.history.push(r.offer);r.offer=x;commit(id+' · '+r.name+' · '+x.ref+' '+amount(x))
  })
 }
 function purchase(id,i){
  const j=job(id),r=j.po||j.rows[i],q=r.offer,num=id.replace('RFQ','PO')
- const msg=[num,j.project,r.name,r.email,j.text,'Deliver to '+j.site,'Quote '+q.ref+' valid until '+q.expiry,q.scope,'Lead time '+q.days+' days','Supply '+aud(q.goods),'Freight '+aud(q.delivery),'GST '+aud(q.gst),'Total AUD '+aud(total(q)),'Please confirm receipt and delivery date.'].join('\n')
+ const msg=[num,j.project,r.name,r.email,j.text,'Deliver to '+j.site,'Quote '+q.ref+' valid until '+q.expiry,q.scope,q.payment||'Terms unconfirmed',q.cert||'Evidence unconfirmed','Lead time '+q.days+' days','Supply '+amount(q,q.goods),'Freight '+amount(q,q.delivery),'Tax '+amount(q,q.gst),'Total '+amount(q),'Please confirm receipt and delivery date.'].join('\n')
  if(j.po){
  compose(r.email,num,msg,()=>{if(j.po.status==='Approved')j.po.status='Sent';commit(num+' marked sent')},true)
  const print=document.createElement('button');print.type='button';print.textContent='Print / PDF';print.onclick=()=>printOrder(id);$('letter').after(print);return
  }
+ if(q.origin&&q.origin!=='Supplier quote'||q.conform==='Mismatch'||+q.minimum>+j.request?.qty)return notice('Confirm the supplier quote and resolve estimates, compliance mismatches or minimum quantities before ordering.')
  if(q.expiry<date())return notice('This quote expired. Record a revised offer first.')
  form('Purchase review','<pre>'+h(msg)+'</pre><label><input required type=checkbox> I reviewed the scope, evidence and price and have authority to approve. This records a local decision only.</label>','Approve and prepare PO',()=>{
  if(j.po||q.expiry<date())return
- j.po={...r,status:'Approved',approved:Date.now()};page=4;commit(num+' approved · '+r.name+' '+aud(total(q)));purchase(id)
+ j.po={...r,status:'Approved',approved:Date.now()};page=4;commit(num+' approved · '+r.name+' '+h(amount(q)));purchase(id)
  })
 }
 function track(id){
