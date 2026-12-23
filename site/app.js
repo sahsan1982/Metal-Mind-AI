@@ -109,6 +109,7 @@ function prepare(selected){
  const req=intake?.draft===draft?intake:null
  if(selected.length>Number(criteria.cap||100))return alert('Reduce the number of recipients or edit your search limit.')
  form('3 of 3 · Review request','<label>Materials and specifications<textarea name=text required>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address','text',req?.city||'')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Selected recipients</b><p>'+h(locationText(criteria))+'</p>'+selected.map(v=>'<p>'+h(v.name+' · '+v.email)+'</p>').join('')+'<button type=button onclick="results()">Change suppliers</button><p></p>','Create request',(x,f)=>{
+ if(req&&x.text!==draft)return alert('Update the guided request first so its quantity and terms stay consistent.')
  if(req&&x.deadline>req.needed)return alert('Quote deadline must be on or before delivery.')
  x.request=req;x.currency=baseCurrency(criteria.home);x.created=date()
  const rows=selected.map(v=>({...v,history:[]}));x.sourcing=criteria
@@ -172,7 +173,7 @@ function purchase(id,i){
  compose(r.email,num,msg,()=>{if(j.po.status==='Approved')j.po.status='Sent';commit(num+' marked sent')},true)
  const print=document.createElement('button');print.type='button';print.textContent='Print / PDF';print.onclick=()=>printOrder(id);$('letter').after(print);return
  }
- if(q.origin&&q.origin!=='Supplier quote'||q.conform==='Mismatch'||+q.minimum>+j.request?.qty)return notice('Confirm the supplier quote and resolve estimates, compliance mismatches or minimum quantities before ordering.')
+ if(q.origin!=='Supplier quote'||q.conform==='Mismatch'||+q.minimum>+j.request?.qty)return notice('Confirm the supplier quote and resolve estimates, compliance mismatches or minimum quantities before ordering.')
  if(q.expiry<date())return notice('This quote expired. Record a revised offer first.')
  form('Purchase review','<pre>'+h(msg)+'</pre><label><input required type=checkbox> I reviewed the scope, evidence and price and have authority to approve. This records a local decision only.</label>','Approve and prepare PO',()=>{
  if(j.po||q.expiry<date())return

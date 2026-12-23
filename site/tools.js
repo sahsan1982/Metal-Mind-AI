@@ -40,7 +40,7 @@ async function backup(){
  const url='/api/workspace'
  async function request(opt){
  const res=await fetch(url,opt)
- if([401,403].includes(res.status))throw Error('Sign in with GitHub first using the footer.')
+ if([401,403].includes(res.status))throw Error('Sign in with GitHub first using Sign in at the top.')
  const data=await res.json()
  if(!res.ok)throw Error(data.error||'Backup unavailable.')
  return data
