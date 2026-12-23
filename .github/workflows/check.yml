@@ -1,4 +1,4 @@
-name: Check procurement demo
+name: Check procurement workspace
 on: [push, pull_request]
 permissions:
   contents: read
@@ -12,6 +12,7 @@ jobs:
           persist-credentials: false
       - run: node test.cjs
       - run: node discovery-test.cjs
+      - run: node comparison-test.cjs
       - run: node sources-test.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.56.1
       - run: node workspace-test.cjs

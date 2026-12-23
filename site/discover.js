@@ -24,7 +24,7 @@ function ranked(items){
  })
 }
 async function directory(s,matched,pick){
- const panel=$('online'),words=queryWords(s)
+ const panel=$('online'),words=queryWords(s),searchTime=fmt(Date.now())
  const saved=new Set(db.vendors.map(v=>norm(v.email)))
  const entries=matched.map(x=>({...x,source:'Saved'}))
  for(const x of shortlist(s,supplierData))if(x.hit.length&&!saved.has(norm(x.v.email)))entries.push({...x,source:'Directory'})
@@ -36,7 +36,7 @@ async function directory(s,matched,pick){
  const list=ranked(entries.map(x=>({...x,local:x.v.country===s.home}))),shown=list.slice(0,limit),best=list[0]
  const full=list.filter(x=>words.length&&x.hit.length===words.length).length
  const inbox=list.filter(x=>x.v.email).length
- summary.innerHTML='<span class=tag>SUPPLIER ANALYSIS</span><h3>Showing '+shown.length+' of '+list.length+' candidates</h3>'+
+ summary.innerHTML='<span class=tag>SUPPLIER ANALYSIS</span><small>Search started '+h(searchTime)+' · Verify public listings before use</small><h3>Showing '+shown.length+' of '+list.length+' candidates</h3>'+
  (best?'<p>'+full+' match all search terms · '+inbox+' have a listed email</p><b>'+h(best.v.name)+'</b> '+(best.hit.length?'matches '+h(best.hit.join(', '))+'.':'needs a product check.')+
  (words.some(w=>!best.hit.includes(w))?' Confirm '+h(words.filter(w=>!best.hit.includes(w)).join(', '))+'.':''):'<p>No product matches in this area.</p>')+
  (list.length<20?'<p>Fewer than 20 found. Try a wider area or fewer product terms.</p>':'')+

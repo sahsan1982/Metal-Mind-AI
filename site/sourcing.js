@@ -28,6 +28,10 @@ function discovery(prior){
  results()
  })
  const f=$('modal').querySelector('form'),fields=f.elements
+ if(intake?.draft===draft){
+ fields.home.querySelectorAll('option').forEach(o=>o.disabled=o.value!==intake.delivery)
+ fields.home.previousElementSibling.disabled=true
+ }
  function change(){
  const mode=fields.scope.value
  $('locality').hidden=fields.area.disabled=mode!=='Local'

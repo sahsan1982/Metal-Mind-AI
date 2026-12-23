@@ -7,7 +7,7 @@ function homeRegion(){
 function baseCurrency(country){
  return ({AU:'AUD',NZ:'NZD',GB:'GBP',US:'USD',IN:'INR',CN:'CNY',CA:'CAD',JP:'JPY',BD:'BDT',SG:'SGD',AE:'AED',HK:'HKD',ZA:'ZAR',MY:'MYR',CH:'CHF',PH:'PHP',PK:'PKR'})[country]||('AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ').includes(country)?'EUR':'USD')
 }
-function amount(q,n=total(q)){return (q.currency||'AUD')+' '+(n/100).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function amount(q,n=total(q)){return String(q.currency||'AUD').replace(/[^A-Z]/g,'').slice(0,3)+' '+(n/100).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function step(j){
  if(j.po)return j.po.status
  if(j.closed)return 'Closed'
@@ -48,12 +48,14 @@ function compare(j){
  const allowed=r=>r.offer.expiry>=date()&&r.offer.origin==='Supplier quote'&&r.offer.conform!=='Mismatch'&&!(+r.offer.minimum>+j.request?.qty)
  const eligible=rows.filter(allowed)
  const groups=[...new Set(eligible.map(r=>r.offer.currency||'AUD'))]
+ const reviewed=eligible.filter(r=>r.offer.conform==='Reviewed'&&r.offer.cert)
+ const evidence=reviewed.length?'<p>Buyer-reviewed evidence · '+reviewed.map(r=>h(r.name)).join(', ')+'</p>':'<p>No eligible offer has a buyer-reviewed evidence reference.</p>'
  const notes=groups.map(c=>{
  const a=eligible.filter(r=>(r.offer.currency||'AUD')===c)
  const fastest=[...a].sort((x,y)=>x.offer.days-y.offer.days)[0]
  return '<p>Lowest delivered in '+c+' · <b>'+h(a[0].name)+'</b> '+h(amount(a[0].offer))+'<br>Shortest lead time · '+h(fastest.name)+' ('+h(fastest.offer.days)+' days)</p>'
  }).join('')
- return '<h3>Offer analysis</h3>'+(notes||'<p>No current comparable offers.</p>')+'<small>Totals include freight and quoted tax. Each currency is compared separately. Check all exclusions, lead times and evidence.</small><div class=tablebox><table><thead><tr>'+['Supplier','Supply / unit','Freight + tax','Delivered','Lead time','Evidence','Terms / MOQ','Check before ordering'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>{
+ return '<h3>Offer analysis</h3>'+evidence+(notes||'<p>No current comparable offers.</p>')+'<small>Totals include freight and quoted tax. Each currency is compared separately. Check all exclusions, lead times and evidence.</small><div class=tablebox><table><thead><tr>'+['Supplier','Supply / unit','Freight + tax','Delivered','Lead time','Evidence','Terms / MOQ','Check before ordering'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>{
  const q=r.offer
  const flags=[q.expiry<date()?'Expired':'',q.origin!=='Supplier quote'?'Unconfirmed price':'',q.conform==='Mismatch'?'Mismatch':'',!q.payment?'Missing terms':'',!q.cert?'Missing evidence':'',!q.minimum?'Minimum unknown':'',+q.minimum>+j.request?.qty?'Below minimum':'',/100%|prepaid|upfront/i.test(q.payment||'')?'Advance payment':'',q.conform!=='Reviewed'?'Compliance unverified':''].filter(Boolean)
  return '<tr><td>'+h(r.name)+'<small>'+h(q.origin||'Unverified entry')+' · '+h(q.received||'Date unknown')+'</small></td><td>'+h(amount(q,q.goods))+'<small>'+(j.request?h(amount(q,q.goods/j.request.qty))+' per '+h(j.request.unit):'Quantity unspecified')+'</small></td><td>'+h(amount(q,q.delivery))+' + '+h(amount(q,q.gst))+'</td><td>'+h(amount(q))+'</td><td>'+h(q.days)+' days</td><td>'+h(q.conform||'Unverified')+'<small>'+h(q.cert)+'</small>'+external(q.source,'Source')+'</td><td>'+h(q.payment||'—')+'<small>MOQ '+h(q.minimum||'—')+'</small></td><td>'+h(flags.join(' · ')||'Review scope')+'</td></tr>'

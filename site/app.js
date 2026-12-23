@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const h=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const aud=n=>(n/100).toLocaleString('en-AU',{style:'currency',currency:'AUD'})
+
 const key='metal.workspace.1'
 let raw=localStorage.getItem(key),db=JSON.parse(raw)||{vendors:[],jobs:[],events:[],messages:[]}
 let page=0,project='',draft='',active='',busy=false
@@ -108,7 +108,8 @@ function prepare(selected){
  const criteria={...searchState}
  const req=intake?.draft===draft?intake:null
  if(selected.length>Number(criteria.cap||100))return alert('Reduce the number of recipients or edit your search limit.')
- form('3 of 3 · Review request','<label>Materials and specifications<textarea name=text required>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address','text',req?.city||'')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Selected recipients</b><p>'+h(locationText(criteria))+'</p>'+selected.map(v=>'<p>'+h(v.name+' · '+v.email)+'</p>').join('')+'<button type=button onclick="results()">Change suppliers</button><p></p>','Create request',(x,f)=>{
+ form('3 of 3 · Review request','<label>Materials and specifications<textarea name=text required '+(req?'readonly':'')+'>'+h(draft)+'</textarea></label>'+field('project','Project','text',project)+field('site','Delivery address','text',req?.city||'')+field('deadline','Quote deadline','date','','required min="'+date()+'"')+field('document','Drawing or schedule link (optional, internal only)','url','','')+field('hours','Reminder interval in hours','number',48,'required min=1 max=720')+'<b>Selected recipients</b><p>'+h(locationText(criteria))+'</p>'+selected.map(v=>'<p>'+h(v.name+' · '+v.email)+'</p>').join('')+'<button type=button onclick="results()">Change suppliers</button><p></p>','Create request',(x,f)=>{
+ if(req&&criteria.home!==req.delivery)return alert('Use the delivery country in your guided request. Choose International for overseas suppliers.')
  if(req&&x.text!==draft)return alert('Update the guided request first so its quantity and terms stay consistent.')
  if(req&&x.deadline>req.needed)return alert('Quote deadline must be on or before delivery.')
  x.request=req;x.currency=baseCurrency(criteria.home);x.created=date()
@@ -120,9 +121,9 @@ function prepare(selected){
 }
 function card(j){
  if(!/^RFQ-[0-9]+$/.test(j.id))return ''
- const id="'"+j.id+"'",best=rank(j)[0]
+ const id="'"+j.id+"'"
  let body='<article><div class=row><small>'+j.id+' · '+h(j.project)+'</small><span class=pill>'+h(step(j))+'</span></div><small>'+h(j.sourcing?locationText(j.sourcing):'')+'</small><pre>'+h(j.text)+'</pre><p>'+h(j.site)+'</p>'
- body+='<small>Response deadline · '+h(j.deadline)+'</small>'+compare(j)
+ body+='<small>Response deadline · '+h(j.deadline)+'</small>'+external(j.document,'Project document')+compare(j)
  if(j.po){
  const p=j.po
  return body+'<h3>'+h(p.name)+' · '+h(amount(p.offer))+'</h3>'+link('View PO','purchase('+id+')')+link('Update delivery','track('+id+')')+'<p>'+h(p.notes)+'</p></article>'
@@ -132,6 +133,7 @@ function card(j){
  return body+'<div class=grid>'+[...rank(j),...j.rows.filter(r=>!r.offer||r.closed)].map(r=>{
  const i=j.rows.indexOf(r),a=id+','+i,q=r.offer
  let info='<article><h3>'+h(r.name)+'</h3><small>'+h(r.email)+'</small><p></p>'
+ if(r.outbox?.length)info+='<details><summary>Sent drafts ('+r.outbox.length+')</summary>'+r.outbox.map(m=>'<small>'+fmt(m.at)+' · '+h(m.subject)+'</small><pre>'+h(m.body)+'</pre>').join('')+'</details>'
  if(r.closed)return info+'Declined</article>'
  if(q)info+='<h3>'+h(amount(q))+'</h3>Supply '+amount(q,q.goods)+'<br>Freight '+amount(q,q.delivery)+'<br>Tax '+amount(q,q.gst)+'<p>'+h(q.days)+' days · valid to '+h(q.expiry)+'</p><b>'+h(q.ref)+'</b><p>'+h(q.scope)+'</p>'+link('Negotiate','mail('+a+',2)')+link('Review order','purchase('+a+')',true)+'<details><summary>Previous offers ('+r.history.length+')</summary>'+r.history.map(o=>'<p>'+h(o.ref)+' · '+h(amount(o))+' · '+h(o.scope)+'</p>').join('')+'</details>'
  else info+=(r.sent?'<p class="pill '+(due(r)?'late':'')+'">Follow up '+fmt(r.next)+'</p>':'')+link(r.sent?'Follow up':'Draft RFQ','mail('+a+','+(r.sent?1:0)+')')+link('Declined','decline('+a+')')
@@ -143,7 +145,7 @@ function decline(id,i){if(confirm('Mark supplier as declined and stop reminders?
 function mail(id,i,type){
  const j=job(id),r=j.rows[i],subject=['Quotation request','Quotation reminder','Request for revised offer'][type]+' · '+id
  const msg='Hello '+r.name+',\n\n'+['Please quote for','Following up on our request for','Please confirm your best revised price and delivery terms for'][type]+':\n'+j.text+'\n\nDelivery to '+j.site+'. Please respond by '+j.deadline+' with supply, currency, freight, taxes, lead time, exclusions, warranty, validity and supporting compliance documents.\n\nThank you.'
- compose(r.email,subject,msg,()=>{r.lastMessage=$('letter').value;r.sentAt=Date.now();r.sent=true;r.next=Date.now()+j.hours*3600000;commit(subject+' · marked sent to '+r.email)})
+ compose(r.email,subject,msg,()=>{r.lastMessage=$('letter').value;r.sentAt=Date.now();(r.outbox??=[]).push({subject,body:r.lastMessage,at:r.sentAt});r.sent=true;r.next=Date.now()+j.hours*3600000;commit(subject+' · marked sent to '+r.email)})
 }
 function compose(email,subject,msg,fn,locked=false){
  form(subject,'<p>'+h(email)+'</p><textarea style="height:230px" id=letter '+(locked?'readonly':'')+'>'+h(msg)+'</textarea><p><a id=openMail>Open email app ↗</a> · <a href="#" id=download>Save text</a></p><label><input type=checkbox required> I sent this message separately</label>','Record as sent',fn)
@@ -153,7 +155,7 @@ function compose(email,subject,msg,fn,locked=false){
  open.before(approve)
  const box=approve.querySelector('input')
  const refresh=()=>{const body=$('letter').value;$('openMail').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);$('download').download='MetalMind.txt';$('download').href='data:text/plain;charset=utf-8,'+encodeURIComponent(body)}
- const reset=()=>{$('modal').querySelector('form > label input').checked=false;box.checked=false;open.removeAttribute('href');open.textContent='Approve to open email app'}
+ const sent=$('modal').querySelector('form > label input');const reset=()=>{sent.checked=false;box.checked=false;open.removeAttribute('href');open.textContent='Approve to open email app'}
  box.onchange=()=>{if(!box.checked)return reset();refresh();open.textContent='Open email app ↗'}
  $('letter').oninput=()=>{refresh();reset()};refresh();reset()
 }
